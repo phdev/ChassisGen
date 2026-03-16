@@ -17,7 +17,7 @@ This is NOT a chassis generator that replaces MEs. It's a "first draft" tool tha
 
 Mechanical engineers, robotics startup teams, and advanced hobbyists designing wheeled/tracked mobile robot platforms for indoor logistics, inspection, delivery, agriculture, and similar applications.
 
----
+-----
 
 ## Architecture
 
@@ -61,8 +61,65 @@ Mechanical engineers, robotics startup teams, and advanced hobbyists designing w
 - **Database**: SQLite for component catalog
 - **LLM**: Anthropic Claude API for design brief generation (Phase 2+)
 - **Export**: CadQuery → STEP/STL, ReportLab or WeasyPrint → PDF, custom → URDF
+- **Deployment**: Vercel (all phases)
 
----
+### Deployment (Vercel)
+
+Deploy to Vercel from day one. This covers all phases without migration.
+
+**Phase 1 (client-side only)**:
+
+- Vite React app deployed as static site to Vercel
+- No backend needed — all physics runs in the browser
+- Repo structure: monorepo with `frontend/` directory
+- `vercel.json` at repo root points to `frontend/` as the build target
+- Auto-deploys on push to `main`, preview deploys on PRs
+
+**Phase 2+ (frontend + backend)**:
+
+- Frontend remains on Vercel as before
+- Backend (FastAPI) deployed as Vercel Serverless Functions via `api/` directory, OR as a separate service on Railway/Fly.io if serverless doesn't fit (CadQuery and PyBullet have heavy dependencies)
+- If using separate backend host: configure CORS and set `NEXT_PUBLIC_API_URL` env var in Vercel
+- SQLite works for dev; for production with a separate backend, use Turso (libSQL) or Postgres on Railway
+
+**Repo structure**:
+
+```
+chassisforge/
+├── vercel.json              # Vercel project config
+├── CLAUDE.md                # This file
+├── frontend/
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── tsconfig.json
+│   ├── index.html
+│   └── src/
+│       └── ...
+├── backend/                 # Phase 2+
+│   ├── requirements.txt
+│   ├── main.py
+│   └── ...
+└── api/                     # Vercel serverless functions (Phase 2+ alternative)
+    └── ...
+```
+
+**`vercel.json`** (Phase 1):
+
+```json
+{
+  "buildCommand": "cd frontend && npm run build",
+  "outputDirectory": "frontend/dist",
+  "framework": "vite"
+}
+```
+
+**GitHub Actions CI** (optional but recommended):
+
+- Lint + type-check on every PR
+- Run physics engine unit tests
+- Preview deploy URL posted as PR comment (Vercel does this automatically)
+
+-----
 
 ## Component Database Schema
 
@@ -186,6 +243,7 @@ CREATE TABLE motor_drivers (
 ### Seeding Strategy
 
 Start with 50-100 components covering the most common configurations:
+
 - **Motors**: 5-8 DC gear motors (Pololu 37D, N20 series, JGB37), 3-4 brushless (T-Motor, Turnigy)
 - **Batteries**: 5-6 LiPo packs (2S-6S, 2200-10000mAh), 2-3 LiFePO4
 - **Compute**: RPi 5, Jetson Orin Nano, ESP32, Arduino Mega, Khadas VIM4
@@ -193,7 +251,7 @@ Start with 50-100 components covering the most common configurations:
 - **Wheels**: 5-8 common sizes (65mm-150mm rubber, mecanum sets, omni wheels)
 - **Drivers**: TB6612FNG, L298N, Cytron MDD10A, ODrive
 
----
+-----
 
 ## Parametric Design Space
 
@@ -263,14 +321,16 @@ interface SimulationScores {
 }
 ```
 
----
+-----
 
 ## Phase Plan
 
 ### Phase 1: Parametric Explorer MVP
+
 **Goal**: Interactive 3D chassis explorer with real-time analytic scoring for a single archetype (differential drive indoor mobile base).
 
 **Scope**:
+
 - React frontend with Three.js 3D viewport showing parametric chassis
 - Slider panel for all chassis parameters
 - Real-time scoring dashboard (stability, runtime, turning, mass budget, fit checks)
@@ -280,6 +340,7 @@ interface SimulationScores {
 - No backend — everything runs client-side (physics calcs in JS/TS)
 
 **Key files**:
+
 ```
 frontend/
 ├── src/
@@ -310,6 +371,7 @@ frontend/
 ```
 
 **Acceptance criteria**:
+
 - [ ] User can adjust frame dimensions and see 3D model update in real time
 - [ ] User can select from hardcoded components (motor, battery, compute, wheels)
 - [ ] Components appear as labeled colored blocks in 3D view at their positions
@@ -319,9 +381,11 @@ frontend/
 - [ ] Doorway fit check shows pass/fail for standard sizes
 
 ### Phase 2: Design Brief Generator
+
 **Goal**: LLM-powered task intake that produces a structured design brief with component recommendations from a real database.
 
 **Scope**:
+
 - Python FastAPI backend
 - SQLite component database with 50-100 real parts (seeded from curated JSON)
 - Conversational task intake UI (natural language or structured form)
@@ -331,6 +395,7 @@ frontend/
 - Design brief exportable as PDF
 
 **Key files**:
+
 ```
 backend/
 ├── main.py                      # FastAPI app
@@ -363,6 +428,7 @@ backend/
 ```
 
 **Acceptance criteria**:
+
 - [ ] User describes a task in natural language, gets a structured brief in <30 seconds
 - [ ] Brief includes specific part numbers, prices, and datasheet links
 - [ ] Brief includes mass budget, power budget, and flagged risks
@@ -371,9 +437,11 @@ backend/
 - [ ] Brief exportable as formatted PDF
 
 ### Phase 3: Export Pipeline
+
 **Goal**: Generate fabrication-ready and sim-ready output files from the configured chassis.
 
 **Scope**:
+
 - CadQuery backend generates parametric STEP and STL files
 - BOM export as CSV and formatted PDF
 - URDF export for ROS/Gazebo integration
@@ -381,6 +449,7 @@ backend/
 - Wiring diagram suggestion (which pins, which connectors)
 
 **Key files**:
+
 ```
 backend/
 ├── services/
@@ -392,6 +461,7 @@ backend/
 ```
 
 **Acceptance criteria**:
+
 - [ ] STEP file opens correctly in FreeCAD/Fusion 360 with accurate dimensions
 - [ ] STL file is manifold and 3D-printable without repair
 - [ ] URDF loads in RViz and Gazebo with correct mass/inertia properties
@@ -399,9 +469,11 @@ backend/
 - [ ] DXF export produces cuttable plate outlines for the frame
 
 ### Phase 4: Advanced Simulation
+
 **Goal**: Physics-engine-backed simulation for dynamic scenarios beyond analytic estimates.
 
 **Scope**:
+
 - PyBullet integration for rigid-body dynamics simulation
 - Terrain traversal test: flat, ramp, steps, rough surface
 - Dynamic stability: acceleration, braking, turning at speed
@@ -410,6 +482,7 @@ backend/
 - Scored comparison: run same terrain course with different configurations
 
 **Key files**:
+
 ```
 backend/
 ├── services/
@@ -428,6 +501,7 @@ frontend/
 ```
 
 **Acceptance criteria**:
+
 - [ ] User clicks "Run Terrain Test" and sees simulation complete in <30 seconds
 - [ ] Sim results include: completed course (y/n), time, max tilt angle, energy consumed
 - [ ] Trajectory replay shows the robot navigating the terrain in 3D
@@ -435,9 +509,11 @@ frontend/
 - [ ] Sim scores correlate reasonably with analytic estimates (validation)
 
 ### Phase 5: Additional Archetypes (Future)
+
 **Goal**: Expand beyond differential drive indoor base to other common robot form factors.
 
 **Planned archetypes**:
+
 - **Ackermann steering outdoor rover** — 4-wheel, front-steer, for outdoor terrain (agriculture, inspection)
 - **Mecanum/omni holonomic base** — 4-wheel omnidirectional for tight indoor spaces (warehouse, lab)
 - **Tracked platform** — continuous tracks for rough terrain, stairs (mining, search & rescue)
@@ -445,26 +521,30 @@ frontend/
 - **Arm-on-base composite** — mobile base + mounted robot arm, with reachability analysis
 
 Each archetype adds:
+
 - New parametric space (e.g., ackermann adds steering angle, kingpin offset; tracks add track width, sprocket size, idler position)
 - Archetype-specific simulation scoring (e.g., rocker-bogie gets articulation angle scoring)
 - Archetype-specific CadQuery geometry generator
 - Archetype-specific URDF template
 
 ### Phase 6: Community & Iteration (Future)
+
 **Goal**: Close the design-to-reality feedback loop.
 
 **Planned features**:
+
 - Save/load/share configurations via URL or file
 - Community gallery of validated configurations with real-world test results
 - "I built this" workflow: upload photos/video of physical build, tag the configuration
 - Real-world test data feedback: actual vs. predicted runtime, actual vs. predicted stability
 - Component database contributions from community
 
----
+-----
 
 ## Coding Standards
 
 ### General
+
 - TypeScript strict mode throughout the frontend
 - Python type hints everywhere in the backend
 - All physics calculations must include units in variable names (e.g., `mass_kg`, `torque_nm`, `speed_mps`)
@@ -472,6 +552,7 @@ Each archetype adds:
 - No magic numbers — all constants defined in a constants file with source citations
 
 ### Frontend
+
 - Use @react-three/fiber and @react-three/drei for Three.js integration — do not use raw Three.js
 - All 3D dimensions in millimeters internally, converted to Three.js units (meters) at the rendering layer only
 - Scoring dashboard updates must feel instant (<16ms) — all analytic physics runs client-side, no API calls for slider changes
@@ -479,54 +560,64 @@ Each archetype adds:
 - Responsive layout: viewport takes 60% width, slider panel 20%, scoring dashboard 20%
 
 ### Backend
+
 - FastAPI with async endpoints
 - Pydantic models for all API request/response schemas
 - CadQuery operations must be idempotent — same params always produce same geometry
 - Component database queries must support filtering by any physical constraint (e.g., "motors with stall torque > 0.5 Nm and body diameter < 30mm")
 
 ### Testing
+
 - Physics engine functions: unit tests with hand-calculated expected values
 - CG calculation: test with known symmetric and asymmetric mass distributions
 - Component database: test constraint queries return correct results
 - Frontend: visual regression tests are nice-to-have but not required for MVP
 
----
+-----
 
 ## Key Engineering Decisions
 
 ### Why client-side physics for Phase 1?
+
 The analytic calculations (CG, stability margin, power budget, turning radius) are simple arithmetic — they don't need a server. Running them client-side means the scoring dashboard updates at 60fps as the user drags sliders, which is the core UX differentiator. Server-side physics is only introduced in Phase 4 for PyBullet simulations that actually need a physics engine.
 
 ### Why CadQuery over OpenSCAD?
+
 CadQuery produces native STEP files (industry-standard CAD interchange format) directly, while OpenSCAD only exports STL/AMF. MEs importing into Fusion 360 or SolidWorks want STEP. CadQuery also has a Python API, which integrates cleanly with the FastAPI backend.
 
 ### Why start with differential drive?
+
 It's the most common indoor mobile robot architecture, has the simplest parametric space (no steering geometry), and covers the highest-value use case (warehouse/logistics bots). Ackermann and omni add complexity that's not needed to validate the core UX.
 
 ### Why a curated component database instead of scraping?
+
 Accuracy matters more than breadth. An ME will immediately distrust the tool if a motor's specs are wrong. 50 hand-verified components beat 5,000 scraped-and-maybe-correct ones. Expansion is additive — each new component just needs a JSON entry with verified specs.
 
----
+-----
 
 ## References and Resources
 
 ### Simulation & Physics
+
 - [EvoGym](https://github.com/EvolutionGym/evogym) — soft robot co-design benchmark (inspiration for parametric design space concept)
 - [PyBullet quickstart](https://pybullet.org/) — Phase 4 simulation engine
 - [MuJoCo](https://mujoco.org/) — alternative sim engine if PyBullet proves limiting
 - [URDF spec](http://wiki.ros.org/urdf/XML) — for Phase 3 export
 
 ### CAD Generation
+
 - [CadQuery docs](https://cadquery.readthedocs.io/) — parametric CAD in Python
 - [CadQuery examples](https://github.com/CadQuery/cadquery) — reference for chassis plate modeling
 
 ### Prior Art in AI Robot Design
+
 - LASeR (ICLR 2025) — LLM-aided evolutionary search for robot design
 - RoboMoRe (2025) — joint morphology + reward optimization
 - MIT CSAIL diffusion robot design (ICRA 2025) — generative AI for physical robot geometry
 - RoboCrafter-QA — benchmark for LLM robot design reasoning
 
 ### Frontend
+
 - [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber) — React renderer for Three.js
 - [@react-three/drei](https://github.com/pmndrs/drei) — helpers for R3F (OrbitControls, Grid, etc.)
 - [Recharts](https://recharts.org/) — React charting library for scoring dashboard
